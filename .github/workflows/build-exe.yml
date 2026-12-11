@@ -1,0 +1,49 @@
+name: Build LiteEmu Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'LiteEmu.zip'
+      - '.github/workflows/build-exe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Check uploaded project archive
+        shell: pwsh
+        run: |
+          if (!(Test-Path "LiteEmu.zip")) {
+            throw "LiteEmu.zip is missing. Upload the provided LiteEmu.zip to the repository root, then push it."
+          }
+
+      - name: Extract project
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath "LiteEmu.zip" -DestinationPath "source" -Force
+          $project = Get-ChildItem -Path "source" -Filter "LiteEmu.csproj" -Recurse | Select-Object -First 1
+          if ($null -eq $project) { throw "LiteEmu.csproj was not found inside LiteEmu.zip." }
+          "PROJECT_FILE=$($project.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish standalone Windows EXE
+        shell: pwsh
+        run: dotnet publish "$env:PROJECT_FILE" -c Release -o "$env:GITHUB_WORKSPACE\out"
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiteEmu-Windows-EXE
+          path: out/LiteEmu.exe
+          if-no-files-found: error
